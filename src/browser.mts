@@ -3,10 +3,25 @@ import $ from 'jquery'
 import check from 'check-types'
 import psl from 'psl'
 
-import { REXConfiguration } from '@bric/rex-core/common'
+import { 
+  REXWaitForConfigurationMessage,
+  REXWaitForConfigurationMessageResponse,
+  REXPersistentEventMessage,
+  REXFetchIdentifierMessageResponse,
+  DateString,
+  REXMessage
+} from '@bric/rex-core/types'
 import { REXClientModule, registerREXModule, injectREXSelectors } from '@bric/rex-core/browser'
 
-import { REXPageManipulationConfiguration, REXPageManipulationObscurePage, REXPageElementRuleAction, REXPageElementAddClassRuleAction, REXPageManipulationEvaluateMessage, REXPageElementAddClassRuleConditionContent } from './types.mjs'
+import {
+  REXPageManipulationConfiguration,
+  REXPageManipulationObscurePage,
+  REXPageElementRuleAction,
+  REXPageElementAddClassRuleAction,
+  REXPageManipulationEvaluateMessage,
+  REXPageManipulationEvaluateMessageResponse,
+  REXPageElementAddClassRuleConditionContent
+} from './types.mjs'
 
 // TODO add hinting of elements to expect to improve the obscure behavior
 
@@ -38,13 +53,12 @@ class PageManipulationModule extends REXClientModule {
   }
 
   setup() {
-    chrome.runtime.sendMessage({
-      'messageType': 'waitForConfiguration',
-      'event': {
-        'timeout': 30000
-      }
-    }).then((response:{ [name: string]: any; }) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-      const configuration = response as REXConfiguration
+    const waitMessage: REXWaitForConfigurationMessage = {
+      messageType: 'waitForConfiguration',
+      timeoutMs: 10000
+    }
+    chrome.runtime.sendMessage(waitMessage).then((response:REXWaitForConfigurationMessageResponse) => {
+      const configuration = response.configuration
 
       this.configuration = ((configuration as any)['page_manipulation'] as REXPageManipulationConfiguration) // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -341,8 +355,8 @@ class PageManipulationModule extends REXClientModule {
                                   message['content'] = content
                                 }
 
-                                chrome.runtime.sendMessage(message).then((passed) => {
-                                  passes.push(passed)
+                                chrome.runtime.sendMessage(message).then((response:REXPageManipulationEvaluateMessageResponse) => {
+                                  passes.push(response.value)
 
                                   checkNextCondition()
                                 })
@@ -365,8 +379,7 @@ class PageManipulationModule extends REXClientModule {
 
                     if (this.debug) {
                       console.log('[rex-page-manipulation] Add class element:')
-                      console.log(action)
-                      console.log($(element))
+                      console.log(JSON.stringify(action, null, 2))
                     }
                   }
                 })
@@ -379,13 +392,23 @@ class PageManipulationModule extends REXClientModule {
           }
 
           if ($.isEmptyObject(blockedCount) === false) {
-            chrome.runtime.sendMessage({
-              'messageType': 'logEvent',
-              'event': {
-                'name': 'page-manipulation',
-                'url': window.location.href,
-                'updates': blockedCount
+            const fetchIdMessage:REXMessage = {
+              messageType: 'getIdentifier'
+            }
+
+            chrome.runtime.sendMessage(fetchIdMessage).then((response:REXFetchIdentifierMessageResponse) => {
+              const persistMessage:REXPersistentEventMessage = {
+                messageType: 'persistEvent',
+                name: 'page-manipulation',
+                source: response.identifier, // TODO: Decide who gets to decide ID - caller or store
+                when: new DateString(Date.now()),
+                payload: {
+                  'url': window.location.href,
+                  'updates': blockedCount
+                }
               }
+
+              chrome.runtime.sendMessage(persistMessage)
             })
           }
         }
@@ -394,8 +417,6 @@ class PageManipulationModule extends REXClientModule {
   }
 
   resolveContent(element:HTMLElement, content:REXPageElementAddClassRuleConditionContent) {
-    console.log(`[rex-page-manipulation] resolveContent: ${JSON.stringify(content, null, ' ')}`)
-
     let value:string|null|undefined = null
 
     if (content === undefined) {
