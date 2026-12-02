@@ -35,8 +35,8 @@
         "server": "node tests/scripts/run-server.js"
     },
     "dependencies": {
-        "@bric/rex-core": "github:bric-digital/rex-core",
-        "@bric/rex-types": "github:bric-digital/rex-types",
+        "@bric/rex-core": "github:bric-digital/rex-core#messaging-refactor",
+        "@bric/rex-types": "github:bric-digital/rex-types#messaging-refactor",
         "check-types": "^11.2.3",
         "psl": "^1.15.0"
     },

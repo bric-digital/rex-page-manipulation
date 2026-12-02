@@ -1,10 +1,17 @@
 import check from 'check-types'
 
-import { REXConfiguration } from '@bric/rex-core/common'
-import { REXStackOperator } from '@bric/rex-types/types'
+import { REXConfiguration, REXFetchValueMessage, REXFetchValueMessageResponse, REXMessage, REXMessageResponse, REXStackOperator } from '@bric/rex-core/types'
 
 import rexCorePlugin, { REXServiceWorkerModule, registerREXModule } from '@bric/rex-core/service-worker'
-import { REXPageRedirect, REXPageManipulationConfiguration } from './types.mjs'
+import { 
+  REXPageRedirect, 
+  REXPageManipulationConfiguration, 
+  REXFetchAllowedURLsMessageResponse, 
+  REXPageManipulationEvaluateMessage, 
+  REXPageManipulationEvaluateMessageResponse,
+  REXPageManipulationClearRedirectsMessage,
+  REXPageManipulationClearRedirectsMessageResponse, 
+} from './types.mjs'
 
 class PageManipulationModule extends REXServiceWorkerModule {
   urlRedirects:REXPageRedirect[] = []
@@ -70,16 +77,18 @@ class PageManipulationModule extends REXServiceWorkerModule {
     return new Promise<number>((resolve) => {
       const lookupKey:string = 'PageManipulationModuleLastRuleId'
       
-      const fetchLast = {
+      const fetchLast:REXFetchValueMessage = {
         messageType: 'fetchValue',
         key: lookupKey
       }
 
-      rexCorePlugin.handleMessage(fetchLast, null, (response:number) => {
+      rexCorePlugin.handleMessage(fetchLast, null, (response:REXMessage) => {
+        const fetchResponse = response as REXFetchValueMessageResponse
+
         let nextId = 1
 
         if (response !== null) {
-          nextId = Math.floor(response % (2**31 - 1)) + 1
+          nextId = Math.floor(fetchResponse.value % (2**31 - 1)) + 1
         }
 
         const storeNext = {
@@ -285,65 +294,70 @@ class PageManipulationModule extends REXServiceWorkerModule {
       })
       .then(() => {
         chrome.declarativeNetRequest.getDynamicRules().then((oldRules) => {
-            const oldRuleIds:number[] = []
+          const oldRuleIds:number[] = []
 
-            for (const oldRule of oldRules) {
-              if (['redirect', 'block', 'allow'].includes(oldRule.action.type)) {
-                oldRuleIds.push(oldRule.id)
-              }
+          for (const oldRule of oldRules) {
+            if (['redirect', 'block', 'allow'].includes(oldRule.action.type)) {
+              oldRuleIds.push(oldRule.id)
             }
+          }
 
-            rexCorePlugin.handleMessage({ messageType: 'fetchAllowedURLs'}, null, (urlPatterns:string[]) => {
+          rexCorePlugin.handleMessage({ messageType: 'fetchAllowedURLs'}, null, (response:REXMessageResponse) => {
+            if (response.outcome === 'no-handler') {
+              console.log('[rex-page-manipulation] No URL whitelist provided. Not exempting any URLs from potential blocks.')
+            } else {
+              const allowedResponse = response as REXFetchAllowedURLsMessageResponse
 
-            const allowedStack:REXStackOperator<string> = new REXStackOperator<string>()
+              const allowedStack:REXStackOperator<string> = new REXStackOperator<string>()
 
-            allowedStack.push(...urlPatterns)
+              allowedStack.push(...allowedResponse.allowedUrls)
 
-            allowedStack.run((urlPattern:string):Promise<void> => {
-              return new Promise((resolve) => {
-                this.fetchNextRuleId().then((ruleId:number) => {
-                  const allowRule:chrome.declarativeNetRequest.Rule = {
-                    id: ruleId,
-                    priority: 1000,
-                    condition: {
-                      regexFilter: urlPattern,
-                      resourceTypes: [
-                        'script',
-                        'xmlhttprequest',
-                        'websocket',
-                        'webtransport',
-                      ]
-                    },
-                    action: {
-                      type: 'allow'
+              allowedStack.run((urlPattern:string):Promise<void> => {
+                return new Promise((resolve) => {
+                  this.fetchNextRuleId().then((ruleId:number) => {
+                    const allowRule:chrome.declarativeNetRequest.Rule = {
+                      id: ruleId,
+                      priority: 1000,
+                      condition: {
+                        regexFilter: urlPattern,
+                        resourceTypes: [
+                          'script',
+                          'xmlhttprequest',
+                          'websocket',
+                          'webtransport',
+                        ]
+                      },
+                      action: {
+                        type: 'allow'
+                      }
                     }
+
+                    newRules.push(allowRule)
+
+                    resolve()
+                  })
+                })
+              }).then(() => {
+                // console.log(`[rex-page-manipulation] Old rule IDs:`)
+                // console.log(oldRuleIds)
+
+                // console.log(`[rex-page-manipulation] New rules:`)
+                // console.log(newRules)
+
+                chrome.declarativeNetRequest.updateDynamicRules({
+                  removeRuleIds: oldRuleIds,
+                  addRules: newRules
+                })
+                .then(() => {
+                  if (this.debug) {
+                    console.log(`[rex-page-manipulation] Dynamic rules successfully updated. ${newRules.length} currently active.`)
+                    console.log(newRules)
                   }
-
-                  newRules.push(allowRule)
-
-                  resolve()
+                }, (reason:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+                  console.log(`[rex-page-manipulation] Unable to update blocking rules: ${reason}`)
                 })
               })
-            }).then(() => {
-              // console.log(`[rex-page-manipulation] Old rule IDs:`)
-              // console.log(oldRuleIds)
-
-              // console.log(`[rex-page-manipulation] New rules:`)
-              // console.log(newRules)
-
-              chrome.declarativeNetRequest.updateDynamicRules({
-                removeRuleIds: oldRuleIds,
-                addRules: newRules
-              })
-              .then(() => {
-                if (this.debug) {
-                  console.log(`[rex-page-manipulation] Dynamic rules successfully updated. ${newRules.length} currently active.`)
-                  console.log(newRules)
-                }
-              }, (reason:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-                console.log(`[rex-page-manipulation] Unable to update blocking rules: ${reason}`)
-              })
-            })
+            }
           })
         })
       })
@@ -375,18 +389,32 @@ class PageManipulationModule extends REXServiceWorkerModule {
     }
   }
 
-  handleMessage(message:any, sender:any, sendResponse:(response:any) => void):boolean { // eslint-disable-line @typescript-eslint/no-explicit-any
+  handleMessage(message:REXMessage, sender:chrome.runtime.MessageSender|null, sendResponse:(response:REXMessageResponse) => void):boolean {
     if (message.messageType == 'pageManipulationEvaluate') {
-      const condition = message.condition
+      const evaluateMessage = message as REXPageManipulationEvaluateMessage
+
+      const condition = evaluateMessage.condition
+
+      const evalResponse:REXPageManipulationEvaluateMessageResponse = {
+        messageType: message.messageType,
+        outcome: 'success',
+        value: true
+      }
 
       if (condition.operation == 'calculate-sha512-hash') {
-        if (message.content === null) {
-          sendResponse(false)
+        if (evaluateMessage.content === null || evaluateMessage.content === undefined) {
+          sendResponse({
+            messageType: evaluateMessage.messageType,
+            outcome: 'error',
+            error: {
+              message: 'Null content provded. Cannot hash.'
+            }
+          })
 
           return true
         } else {
-          rexCorePlugin.generateHash(message.content, 'SHA-512').then((hash) => {
-            console.log(`[rex-page-manipulation] Got hash "${hash}" for "${message.content}}".`)
+          rexCorePlugin.generateHash(evaluateMessage.content, 'SHA-512').then((hash) => {
+            // console.log(`[rex-page-manipulation] Got hash "${hash}" for "${evaluateMessage.content}}".`)
 
             if (hash !== null) {
               let evalValue = hash
@@ -402,19 +430,23 @@ class PageManipulationModule extends REXServiceWorkerModule {
                   const endRange:string = condition.within_range[1]
 
                   if (evalValue >= startRange && evalValue <= endRange) {
-                    sendResponse(true)
+                    sendResponse(evalResponse)
 
                     return true
                   }
                 }
               } else if (condition.equals !== null) {
-                sendResponse(condition.equals == hash)
+                evalResponse.value = (condition.equals === hash)
+
+                sendResponse(evalResponse)
 
                 return true
               }
             }
 
-            sendResponse(false)
+            evalResponse.value = false
+
+            sendResponse(evalResponse)
 
             return true
           })
@@ -425,10 +457,14 @@ class PageManipulationModule extends REXServiceWorkerModule {
         console.log(`[rex-page-manipulation] Unknown pageManipulationEvaluate message: ${JSON.stringify(message, null, ' ')}`)
       }
 
-      sendResponse(false)
+      evalResponse.value = false
+
+      sendResponse(evalResponse)
 
       return true
     } else if (message.messageType == 'pageManipulationClearRedirects') {
+      const clearMessage = message as REXPageManipulationClearRedirectsMessage
+
       chrome.declarativeNetRequest.getDynamicRules()
         .then((oldRules) => {
           const oldRuleIds = []
@@ -445,7 +481,13 @@ class PageManipulationModule extends REXServiceWorkerModule {
           .then(() => {
             chrome.declarativeNetRequest.getDynamicRules()
               .then((existingRules) => {
-                sendResponse(existingRules)
+                const clearResponse:REXPageManipulationClearRedirectsMessageResponse = {
+                  messageType:clearMessage.messageType,
+                  outcome: 'success',
+                  rules: existingRules
+                }
+
+                sendResponse(clearResponse)
               })
           }, (reason:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
             console.log(`[rex-page-manipulation] Unable to clear blocking rules: ${reason}`)

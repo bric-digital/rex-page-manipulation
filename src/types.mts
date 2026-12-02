@@ -1,3 +1,5 @@
+import { REXMessage, REXMessageResponse } from "@bric/rex-core/types"
+
 export interface REXPageRedirect {
   pattern: string,
   destination: string,
@@ -23,6 +25,7 @@ export interface REXPageElementAddClassRuleCondition {
   content: REXPageElementAddClassRuleConditionContent,
   use?: number[],
   within_range?: string[],
+  equals?: string,
 }
 
 export interface REXPageElementAddClassRuleAction {
@@ -53,8 +56,23 @@ export interface REXPageManipulationConfiguration {
   page_elements?: REXPageElementRule[]
 }
 
-export interface REXPageManipulationEvaluateMessage {
-  messageType: 'pageManipulationEvaluate',
+export interface REXPageManipulationEvaluateMessage extends REXMessage {
   condition: REXPageElementAddClassRuleCondition,
   content?: string
+}
+
+export interface REXPageManipulationEvaluateMessageResponse extends REXMessageResponse {
+  value: boolean
+}
+
+export interface REXPageManipulationClearRedirectsMessage extends REXMessage { } // eslint-disable-line @typescript-eslint/no-empty-object-type
+
+export interface REXPageManipulationClearRedirectsMessageResponse extends REXMessageResponse {
+  rules: chrome.declarativeNetRequest.Rule[]
+}
+
+export interface REXFetchAllowedURLsMessage extends REXMessage { } // eslint-disable-line @typescript-eslint/no-empty-object-type
+
+export interface REXFetchAllowedURLsMessageResponse extends REXMessageResponse {
+  allowedUrls: string[]
 }
