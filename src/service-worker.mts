@@ -82,24 +82,26 @@ class PageManipulationModule extends REXServiceWorkerModule {
         key: lookupKey
       }
 
-      rexCorePlugin.handleMessage(fetchLast, null, (response:REXMessage) => {
-        const fetchResponse = response as REXFetchValueMessageResponse
+      rexCorePlugin.handleMessage(fetchLast, null, (response:REXMessageResponse[]) => {
+        if (response[0] !== undefined) {
+          const fetchResponse = response[0] as REXFetchValueMessageResponse
 
-        let nextId = 1
+          let nextId = 1
 
-        if (response !== null) {
-          nextId = Math.floor(fetchResponse.value % (2**31 - 1)) + 1
+          if (response !== null) {
+            nextId = Math.floor(fetchResponse.value % (2**31 - 1)) + 1
+          }
+
+          const storeNext = {
+            messageType: 'storeValue',
+            key: lookupKey,
+            value: nextId
+          }
+
+          rexCorePlugin.handleMessage(storeNext, null, (response) => { // eslint-disable-line @typescript-eslint/no-unused-vars
+            resolve(nextId)
+          })
         }
-
-        const storeNext = {
-          messageType: 'storeValue',
-          key: lookupKey,
-          value: nextId
-        }
-
-        rexCorePlugin.handleMessage(storeNext, null, (response) => { // eslint-disable-line @typescript-eslint/no-unused-vars
-          resolve(nextId)
-        })
       })
     })
   }
@@ -302,61 +304,63 @@ class PageManipulationModule extends REXServiceWorkerModule {
             }
           }
 
-          rexCorePlugin.handleMessage({ messageType: 'fetchAllowedURLs'}, null, (response:REXMessageResponse) => {
-            if (response.outcome === 'no-handler') {
-              console.log('[rex-page-manipulation] No URL whitelist provided. Not exempting any URLs from potential blocks.')
-            } else {
-              const allowedResponse = response as REXFetchAllowedURLsMessageResponse
+          rexCorePlugin.handleMessage({ messageType: 'fetchAllowedURLs'}, null, (response:REXMessageResponse[]) => {
+            if (response[0] !== undefined) {
+              if (response[0].outcome === 'no-handler') {
+                  console.log('[rex-page-manipulation] No URL whitelist provided. Not exempting any URLs from potential blocks.')
+              } else {
+                const allowedResponse = response[0] as REXFetchAllowedURLsMessageResponse
 
-              const allowedStack:REXStackOperator<string> = new REXStackOperator<string>()
+                const allowedStack:REXStackOperator<string> = new REXStackOperator<string>()
 
-              allowedStack.push(...allowedResponse.allowedUrls)
+                allowedStack.push(...allowedResponse.allowedUrls)
 
-              allowedStack.run((urlPattern:string):Promise<void> => {
-                return new Promise((resolve) => {
-                  this.fetchNextRuleId().then((ruleId:number) => {
-                    const allowRule:chrome.declarativeNetRequest.Rule = {
-                      id: ruleId,
-                      priority: 1000,
-                      condition: {
-                        regexFilter: urlPattern,
-                        resourceTypes: [
-                          'script',
-                          'xmlhttprequest',
-                          'websocket',
-                          'webtransport',
-                        ]
-                      },
-                      action: {
-                        type: 'allow'
+                allowedStack.run((urlPattern:string):Promise<void> => {
+                  return new Promise((resolve) => {
+                    this.fetchNextRuleId().then((ruleId:number) => {
+                      const allowRule:chrome.declarativeNetRequest.Rule = {
+                        id: ruleId,
+                        priority: 1000,
+                        condition: {
+                          regexFilter: urlPattern,
+                          resourceTypes: [
+                            'script',
+                            'xmlhttprequest',
+                            'websocket',
+                            'webtransport',
+                          ]
+                        },
+                        action: {
+                          type: 'allow'
+                        }
                       }
+
+                      newRules.push(allowRule)
+
+                      resolve()
+                    })
+                  })
+                }).then(() => {
+                  // console.log(`[rex-page-manipulation] Old rule IDs:`)
+                  // console.log(oldRuleIds)
+
+                  // console.log(`[rex-page-manipulation] New rules:`)
+                  // console.log(newRules)
+
+                  chrome.declarativeNetRequest.updateDynamicRules({
+                    removeRuleIds: oldRuleIds,
+                    addRules: newRules
+                  })
+                  .then(() => {
+                    if (this.debug) {
+                      console.log(`[rex-page-manipulation] Dynamic rules successfully updated. ${newRules.length} currently active.`)
+                      console.log(newRules)
                     }
-
-                    newRules.push(allowRule)
-
-                    resolve()
+                  }, (reason:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+                    console.log(`[rex-page-manipulation] Unable to update blocking rules: ${reason}`)
                   })
                 })
-              }).then(() => {
-                // console.log(`[rex-page-manipulation] Old rule IDs:`)
-                // console.log(oldRuleIds)
-
-                // console.log(`[rex-page-manipulation] New rules:`)
-                // console.log(newRules)
-
-                chrome.declarativeNetRequest.updateDynamicRules({
-                  removeRuleIds: oldRuleIds,
-                  addRules: newRules
-                })
-                .then(() => {
-                  if (this.debug) {
-                    console.log(`[rex-page-manipulation] Dynamic rules successfully updated. ${newRules.length} currently active.`)
-                    console.log(newRules)
-                  }
-                }, (reason:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-                  console.log(`[rex-page-manipulation] Unable to update blocking rules: ${reason}`)
-                })
-              })
+              }
             }
           })
         })
