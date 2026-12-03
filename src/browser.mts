@@ -415,8 +415,7 @@ class PageManipulationModule extends REXClientModule {
                   }
                 }
 
-                chrome.runtime.sendMessage(persistMessage).then((response:REXMessageResponse[]) => {
-                  
+                chrome.runtime.sendMessage(persistMessage).then((response:REXMessageResponse[]) => { // eslint-disable-line @typescript-eslint/no-unused-vars
                 })
               }
             })

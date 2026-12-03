@@ -401,6 +401,7 @@ class PageManipulationModule extends REXServiceWorkerModule {
 
       const evalResponse:REXPageManipulationEvaluateMessageResponse = {
         messageType: message.messageType,
+        handler: 'rex-page-manipulation',
         outcome: 'success',
         value: true
       }
@@ -409,6 +410,7 @@ class PageManipulationModule extends REXServiceWorkerModule {
         if (evaluateMessage.content === null || evaluateMessage.content === undefined) {
           sendResponse({
             messageType: evaluateMessage.messageType,
+            handler: 'rex-page-manipulation',
             outcome: 'error',
             error: {
               message: 'Null content provded. Cannot hash.'
@@ -487,6 +489,7 @@ class PageManipulationModule extends REXServiceWorkerModule {
               .then((existingRules) => {
                 const clearResponse:REXPageManipulationClearRedirectsMessageResponse = {
                   messageType:clearMessage.messageType,
+                  handler: 'rex-page-manipulation',
                   outcome: 'success',
                   rules: existingRules
                 }
