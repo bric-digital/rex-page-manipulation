@@ -7,9 +7,10 @@ import {
   REXWaitForConfigurationMessage,
   REXWaitForConfigurationMessageResponse,
   REXPersistentEventMessage,
-  REXFetchIdentifierMessageResponse,
+  REXGetIdentifierMessageResponse,
   DateString,
-  REXMessage
+  REXMessage,
+  REXMessageResponse
 } from '@bric/rex-core/types'
 import { REXClientModule, registerREXModule, injectREXSelectors } from '@bric/rex-core/browser'
 
@@ -57,117 +58,119 @@ class PageManipulationModule extends REXClientModule {
       messageType: 'waitForConfiguration',
       timeoutMs: 10000
     }
-    chrome.runtime.sendMessage(waitMessage).then((response:REXWaitForConfigurationMessageResponse) => {
-      const configuration = response.configuration
+    chrome.runtime.sendMessage(waitMessage).then((response:REXMessageResponse[]) => {
+      if (response[0] !== undefined) {
+        const configuration = (response[0] as REXWaitForConfigurationMessageResponse).configuration
 
-      this.configuration = ((configuration as any)['page_manipulation'] as REXPageManipulationConfiguration) // eslint-disable-line @typescript-eslint/no-explicit-any
+        this.configuration = ((configuration as any)['page_manipulation'] as REXPageManipulationConfiguration) // eslint-disable-line @typescript-eslint/no-explicit-any
 
-      if (this.debug) {
-        console.log(`[rex-page-manipulation] Got config...`)
-        console.log(this.configuration)
-      }
+        if (this.debug) {
+          console.log(`[rex-page-manipulation] Got config...`)
+          console.log(this.configuration)
+        }
 
-      const obscurePage = (this.configuration['obscure_page'] as REXPageManipulationObscurePage[])
+        const obscurePage = (this.configuration['obscure_page'] as REXPageManipulationObscurePage[])
 
-      if (obscurePage !== undefined) {
-        for (const obscure of obscurePage) {
-          if (this.debug) {
-            console.log(`[rex-page-manipulation] Checking if obscure rule ${obscure.base_url} is active...`)
-          }
-
-          let doObscure = false
-          
-          if (window.location.href.toLowerCase().includes(obscure.base_url.toLowerCase())) {
-            doObscure = true
-          }
-
-          let skipPatterns = obscure.skip;
-
-          if (check.array(skipPatterns) === false) {
-            skipPatterns = []
-          }
-
-          for (const pattern of skipPatterns) {
-            if (window.location.href.match(pattern) !== null) {
-              console.log(`[rex-page-manipulation] Skipping obscure rule ${obscure.base_url} because of ${pattern}.`)
-
-              doObscure = false
-            }
-          }
-
-          if (doObscure) {
+        if (obscurePage !== undefined) {
+          for (const obscure of obscurePage) {
             if (this.debug) {
-              console.log(`Initially obscuring ${window.location.href} for rule ${obscure.base_url}...`)
+              console.log(`[rex-page-manipulation] Checking if obscure rule ${obscure.base_url} is active...`)
             }
 
-            const body = document.querySelector('html')
+            let doObscure = false
+            
+            if (window.location.href.toLowerCase().includes(obscure.base_url.toLowerCase())) {
+              doObscure = true
+            }
 
-            if (body !== null) {
-              body.style.opacity = '0'
+            let skipPatterns = obscure.skip;
 
-              if (obscure.delay !== undefined) {
-                window.setTimeout(() => {
-                  body.style.opacity = '1'
-                }, obscure.delay)
-              } else {
-                window.setTimeout(() => {
-                  body.style.opacity = '1'
-                }, 1000)
+            if (check.array(skipPatterns) === false) {
+              skipPatterns = []
+            }
+
+            for (const pattern of skipPatterns) {
+              if (window.location.href.match(pattern) !== null) {
+                console.log(`[rex-page-manipulation] Skipping obscure rule ${obscure.base_url} because of ${pattern}.`)
+
+                doObscure = false
               }
             }
-          } else {
-            const body = document.querySelector('html')
 
-            if (body !== null && body.style.opacity === '0') {
-              body.style.opacity = '1'
-            }
-          }
-        }
-      } else {
-        const body = document.querySelector('html')
-
-        if (body !== null) {
-          body.style.opacity = '1'
-        }
-      }
-
-      if (this.refreshTimeout == 0) {
-        this.refreshTimeout = window.setTimeout(() => {
-          this.applyConfiguration()
-
-          this.refreshTimeout = 0
-        }, 250)
-      }
-
-      if (this.configuration['enabled']) {
-        const pageElements = this.configuration['page_elements']
-
-        if (pageElements !== undefined) {
-          let observe:boolean = false
-
-          for (const elementRule of pageElements) {
-            const baseUrl = elementRule['base_url']
-
-            if (this.urlContains(window.location.href, baseUrl)) {
-              observe = true
-
-              break;
-            }
-          }
-
-          if (observe) {
-            new MutationObserver((mutationList, observer) => { // eslint-disable-line @typescript-eslint/no-unused-vars
-              // console.log(`[rex-page-manipulation] Mutation: ${observer}`)
-              // console.log(mutationList)
-              
-              if (this.refreshTimeout == 0) {
-                this.refreshTimeout = window.setTimeout(() => {
-                  this.applyConfiguration()
-
-                  this.refreshTimeout = 0
-                }, 250)
+            if (doObscure) {
+              if (this.debug) {
+                console.log(`Initially obscuring ${window.location.href} for rule ${obscure.base_url}...`)
               }
-            }).observe(document, {subtree: true, childList: true})
+
+              const body = document.querySelector('html')
+
+              if (body !== null) {
+                body.style.opacity = '0'
+
+                if (obscure.delay !== undefined) {
+                  window.setTimeout(() => {
+                    body.style.opacity = '1'
+                  }, obscure.delay)
+                } else {
+                  window.setTimeout(() => {
+                    body.style.opacity = '1'
+                  }, 1000)
+                }
+              }
+            } else {
+              const body = document.querySelector('html')
+
+              if (body !== null && body.style.opacity === '0') {
+                body.style.opacity = '1'
+              }
+            }
+          }
+        } else {
+          const body = document.querySelector('html')
+
+          if (body !== null) {
+            body.style.opacity = '1'
+          }
+        }
+
+        if (this.refreshTimeout == 0) {
+          this.refreshTimeout = window.setTimeout(() => {
+            this.applyConfiguration()
+
+            this.refreshTimeout = 0
+          }, 250)
+        }
+
+        if (this.configuration['enabled']) {
+          const pageElements = this.configuration['page_elements']
+
+          if (pageElements !== undefined) {
+            let observe:boolean = false
+
+            for (const elementRule of pageElements) {
+              const baseUrl = elementRule['base_url']
+
+              if (this.urlContains(window.location.href, baseUrl)) {
+                observe = true
+
+                break;
+              }
+            }
+
+            if (observe) {
+              new MutationObserver((mutationList, observer) => { // eslint-disable-line @typescript-eslint/no-unused-vars
+                // console.log(`[rex-page-manipulation] Mutation: ${observer}`)
+                // console.log(mutationList)
+                
+                if (this.refreshTimeout == 0) {
+                  this.refreshTimeout = window.setTimeout(() => {
+                    this.applyConfiguration()
+
+                    this.refreshTimeout = 0
+                  }, 250)
+                }
+              }).observe(document, {subtree: true, childList: true})
+            }
           }
         }
       }
@@ -355,8 +358,10 @@ class PageManipulationModule extends REXClientModule {
                                   message['content'] = content
                                 }
 
-                                chrome.runtime.sendMessage(message).then((response:REXPageManipulationEvaluateMessageResponse) => {
-                                  passes.push(response.value)
+                                chrome.runtime.sendMessage(message).then((response:REXMessageResponse[]) => {
+                                  if (response[0] !== undefined) {
+                                    passes.push((response[0] as REXPageManipulationEvaluateMessageResponse).value)
+                                  }
 
                                   checkNextCondition()
                                 })
@@ -396,19 +401,24 @@ class PageManipulationModule extends REXClientModule {
               messageType: 'getIdentifier'
             }
 
-            chrome.runtime.sendMessage(fetchIdMessage).then((response:REXFetchIdentifierMessageResponse) => {
-              const persistMessage:REXPersistentEventMessage = {
-                messageType: 'persistEvent',
-                name: 'page-manipulation',
-                source: response.identifier, // TODO: Decide who gets to decide ID - caller or store
-                when: new DateString(Date.now()),
-                payload: {
-                  'url': window.location.href,
-                  'updates': blockedCount
+            chrome.runtime.sendMessage(fetchIdMessage).then((response:REXMessageResponse[]) => {
+              if (response[0] !== undefined) {
+                
+                const persistMessage:REXPersistentEventMessage = {
+                  messageType: 'persistEvent',
+                  name: 'page-manipulation',
+                  source: (response[0] as REXGetIdentifierMessageResponse).identifier, // TODO: Decide who gets to decide ID - caller or store
+                  when: new DateString(Date.now()),
+                  payload: {
+                    'url': window.location.href,
+                    'updates': blockedCount
+                  }
                 }
-              }
 
-              chrome.runtime.sendMessage(persistMessage)
+                chrome.runtime.sendMessage(persistMessage).then((response:REXMessageResponse[]) => {
+                  
+                })
+              }
             })
           }
         }
