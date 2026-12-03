@@ -408,7 +408,7 @@ class PageManipulationModule extends REXClientModule {
                   messageType: 'persistEvent',
                   name: 'page-manipulation',
                   source: (response[0] as REXGetIdentifierMessageResponse).identifier, // TODO: Decide who gets to decide ID - caller or store
-                  when: new DateString(Date.now()),
+                  when: new DateString(new Date()),
                   payload: {
                     'url': window.location.href,
                     'updates': blockedCount

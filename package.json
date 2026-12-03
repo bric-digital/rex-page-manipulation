@@ -1,6 +1,6 @@
 {
     "name": "@bric/rex-page-manipulation",
-    "version": "0.0.1",
+    "version": "1.0.0",
     "description": "REX module that manipulates page loads and elements within loaded pages.",
     "keywords": [
         "extension",
