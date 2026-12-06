@@ -7,6 +7,10 @@
         "obscure_page": [{
             "base_url": "https://archive.org/",
             "delay": 1500
+        }, {
+            "base_url": "http://localhost:3000/obscure/",
+            "wait_for": "html.ready",
+            "delay": 4000
         }],
         "url_redirects": [{
             "url_filter": "||coca-cola.com"

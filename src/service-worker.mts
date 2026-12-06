@@ -114,6 +114,7 @@ class PageManipulationModule extends REXServiceWorkerModule {
         obscure_page: [{
           base_url: 'URL to to obscure.',
           delay: 'Number (optional), in milliseconds to wait to reveal page.',
+          wait_for: 'CSS selector (optional). The page is revealed as soon as an element matches it, or at the latest "delay" milliseconds after the page started loading. A page that matches when the configuration arrives, or that has passed the delay, is not hidden.',
         }],
         url_redirects: [{
           url_filter: 'URL pattern to match for redirection. See https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest for "URL filter syntax".',

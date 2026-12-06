@@ -5,6 +5,14 @@ import express from 'express'
 const app = express();
 const port = 3000;
 
+app.get('/obscure/slow.html', (req, res) => {
+  const delayMs = Number(req.query.delay_ms)
+
+  setTimeout(() => {
+    res.sendFile('page.html', { root: './tests/scripts/express/static/obscure' })
+  }, delayMs)
+})
+
 app.use(express.static('./tests/scripts/express/static'))
 
 app.listen(port, () => {

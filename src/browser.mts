@@ -53,6 +53,37 @@ class PageManipulationModule extends REXClientModule {
     return url.toLowerCase().includes(substring.toLowerCase())
   }
 
+  obscureUntilMatch(html:HTMLElement, selector:string, limitMs:number) {
+    const remainingMs = limitMs - window.performance.now()
+
+    if (remainingMs <= 0 || document.querySelector(selector) !== null) {
+      html.style.opacity = '1'
+
+      return
+    }
+
+    html.style.opacity = '0'
+
+    let revealTimeout = 0
+
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(selector) !== null) {
+        observer.disconnect()
+        window.clearTimeout(revealTimeout)
+
+        html.style.opacity = '1'
+      }
+    })
+
+    revealTimeout = window.setTimeout(() => {
+      observer.disconnect()
+
+      html.style.opacity = '1'
+    }, remainingMs)
+
+    observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true })
+  }
+
   setup() {
     const waitMessage: REXWaitForConfigurationMessage = {
       messageType: 'waitForConfiguration',
@@ -104,7 +135,9 @@ class PageManipulationModule extends REXClientModule {
 
               const body = document.querySelector('html')
 
-              if (body !== null) {
+              if (body !== null && obscure.wait_for !== undefined) {
+                this.obscureUntilMatch(body, obscure.wait_for, obscure.delay ?? 1000)
+              } else if (body !== null) {
                 body.style.opacity = '0'
 
                 if (obscure.delay !== undefined) {

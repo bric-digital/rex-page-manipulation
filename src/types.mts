@@ -45,7 +45,8 @@ export interface REXPageElementRule {
 export interface REXPageManipulationObscurePage {
   base_url: string,
   delay?: number,
-  skip?: string[]
+  skip?: string[],
+  wait_for?: string
 }
 
 export interface REXPageManipulationConfiguration {
