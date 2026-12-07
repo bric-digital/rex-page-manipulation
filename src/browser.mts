@@ -429,6 +429,8 @@ class PageManipulationModule extends REXClientModule {
             }
           }
 
+          this.markDoneWhenParsed()
+
           if ($.isEmptyObject(blockedCount) === false) {
             const fetchIdMessage:REXMessage = {
               messageType: 'getIdentifier'
@@ -455,6 +457,12 @@ class PageManipulationModule extends REXClientModule {
           }
         }
       }
+    }
+  }
+
+  markDoneWhenParsed() {
+    if (document.readyState !== 'loading') {
+      document.documentElement.classList.add('rex-page-manipulation-done')
     }
   }
 
