@@ -26,6 +26,12 @@ import {
 
 // TODO add hinting of elements to expect to improve the obscure behavior
 
+function pageArrivedMs():number {
+  const navigation = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined
+
+  return navigation?.responseStart ?? 0
+}
+
 class PageManipulationModule extends REXClientModule {
   configuration?:REXPageManipulationConfiguration
   refreshTimeout:number = 0
@@ -54,7 +60,7 @@ class PageManipulationModule extends REXClientModule {
   }
 
   obscureUntilMatch(html:HTMLElement, selector:string, limitMs:number) {
-    const remainingMs = limitMs - window.performance.now()
+    const remainingMs = limitMs - (window.performance.now() - pageArrivedMs())
 
     if (remainingMs <= 0 || document.querySelector(selector) !== null) {
       html.style.opacity = '1'

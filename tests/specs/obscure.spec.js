@@ -32,6 +32,10 @@ function opacityChanges(page) {
   return page.evaluate(() => window.opacityChanges)
 }
 
+function responseStartMs(page) {
+  return page.evaluate(() => window.performance.getEntriesByType('navigation')[0].responseStart)
+}
+
 function firstChangeTo(changes, opacity) {
   return changes.find((change) => change.opacity === opacity)
 }
@@ -62,7 +66,7 @@ test.describe('REX Page Manipulation: obscure_page with wait_for', () => {
     expect(revealed.atMs).toBeLessThan(waitLimitMs)
   })
 
-  test('reveals the page at the delay counted from the start of the page load', async ({ page }) => {
+  test('reveals the page at the delay counted from when the page started to arrive', async ({ page }) => {
     await page.goto(slowPageURL)
 
     await expect.poll(async () => firstChangeTo(await opacityChanges(page), '1'), { timeout: 10000 }).toBeDefined()
@@ -70,10 +74,11 @@ test.describe('REX Page Manipulation: obscure_page with wait_for', () => {
     const changes = await opacityChanges(page)
     const hidden = firstChangeTo(changes, '0')
     const revealed = firstChangeTo(changes, '1')
+    const arrivedAtMs = await responseStartMs(page)
 
     expect(hidden).toBeDefined()
-    expect(revealed.atMs).toBeGreaterThanOrEqual(waitLimitMs - 50)
-    expect(revealed.atMs).toBeLessThan(waitLimitMs + 250)
+    expect(revealed.atMs - arrivedAtMs).toBeGreaterThanOrEqual(waitLimitMs - 50)
+    expect(revealed.atMs - arrivedAtMs).toBeLessThan(waitLimitMs + 250)
   })
 
   test('does not hide a page where the wait_for element already matches', async ({ page }) => {
@@ -84,11 +89,16 @@ test.describe('REX Page Manipulation: obscure_page with wait_for', () => {
     expect(firstChangeTo(await opacityChanges(page), '0')).toBeUndefined()
   })
 
-  test('does not hide a page that loads after the delay has passed', async ({ page }) => {
+  test('hides a page that starts to arrive after the delay has passed, until the delay from its arrival', async ({ page }) => {
     await page.goto(latePageURL, { timeout: 15000 })
 
-    await page.waitForTimeout(3000)
+    await expect.poll(async () => firstChangeTo(await opacityChanges(page), '1'), { timeout: 10000 }).toBeDefined()
 
-    expect(firstChangeTo(await opacityChanges(page), '0')).toBeUndefined()
+    const changes = await opacityChanges(page)
+    const revealed = firstChangeTo(changes, '1')
+    const arrivedAtMs = await responseStartMs(page)
+
+    expect(firstChangeTo(changes, '0')).toBeDefined()
+    expect(revealed.atMs - arrivedAtMs).toBeGreaterThanOrEqual(waitLimitMs - 50)
   })
 })
