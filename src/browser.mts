@@ -24,13 +24,9 @@ import {
   REXPageElementAddClassRuleConditionContent
 } from './types.mjs'
 
+import { claimHide, isRevealed, msSinceResponseStart, revealPage, saveObscureDelays } from './reveal.mjs'
+
 // TODO add hinting of elements to expect to improve the obscure behavior
-
-function pageArrivedMs():number {
-  const navigation = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined
-
-  return navigation?.responseStart ?? 0
-}
 
 class PageManipulationModule extends REXClientModule {
   configuration?:REXPageManipulationConfiguration
@@ -60,13 +56,21 @@ class PageManipulationModule extends REXClientModule {
   }
 
   obscureUntilMatch(html:HTMLElement, selector:string, limitMs:number) {
-    const remainingMs = limitMs - (window.performance.now() - pageArrivedMs())
+    const remainingMs = limitMs - msSinceResponseStart()
 
-    if (remainingMs <= 0 || document.querySelector(selector) !== null) {
-      html.style.opacity = '1'
+    if (document.querySelector(selector) !== null) {
+      revealPage(html, 'match')
 
       return
     }
+
+    if (remainingMs <= 0) {
+      revealPage(html, 'deadline')
+
+      return
+    }
+
+    claimHide(html)
 
     html.style.opacity = '0'
 
@@ -77,17 +81,69 @@ class PageManipulationModule extends REXClientModule {
         observer.disconnect()
         window.clearTimeout(revealTimeout)
 
-        html.style.opacity = '1'
+        revealPage(html, 'match')
       }
     })
 
     revealTimeout = window.setTimeout(() => {
       observer.disconnect()
 
-      html.style.opacity = '1'
+      revealPage(html, 'deadline')
     }, remainingMs)
 
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true })
+  }
+
+  obscureRuleForPage(rules:REXPageManipulationObscurePage[]):REXPageManipulationObscurePage|undefined {
+    return rules.find((rule) => {
+      if (window.location.href.toLowerCase().includes(rule.base_url.toLowerCase()) === false) {
+        return false
+      }
+
+      const skipPatterns = check.array(rule.skip) ? rule.skip : []
+
+      for (const pattern of skipPatterns) {
+        if (window.location.href.match(pattern) !== null) {
+          console.log(`[rex-page-manipulation] Skipping obscure rule ${rule.base_url} because of ${pattern}.`)
+
+          return false
+        }
+      }
+
+      return true
+    })
+  }
+
+  applyObscureRule(rule:REXPageManipulationObscurePage|undefined) {
+    const html = document.documentElement
+
+    if (rule === undefined) {
+      revealPage(html, 'no_rule')
+
+      return
+    }
+
+    if (isRevealed(html)) {
+      return
+    }
+
+    if (this.debug) {
+      console.log(`Initially obscuring ${window.location.href} for rule ${rule.base_url}...`)
+    }
+
+    if (rule.wait_for !== undefined) {
+      this.obscureUntilMatch(html, rule.wait_for, rule.delay ?? 1000)
+
+      return
+    }
+
+    claimHide(html)
+
+    html.style.opacity = '0'
+
+    window.setTimeout(() => {
+      revealPage(html, 'deadline')
+    }, rule.delay ?? 1000)
   }
 
   setup() {
@@ -106,71 +162,11 @@ class PageManipulationModule extends REXClientModule {
           console.log(this.configuration)
         }
 
-        const obscurePage = (this.configuration['obscure_page'] as REXPageManipulationObscurePage[])
+        const obscurePage = (this.configuration['obscure_page'] as REXPageManipulationObscurePage[]|undefined) ?? []
 
-        if (obscurePage !== undefined) {
-          for (const obscure of obscurePage) {
-            if (this.debug) {
-              console.log(`[rex-page-manipulation] Checking if obscure rule ${obscure.base_url} is active...`)
-            }
+        saveObscureDelays(obscurePage)
 
-            let doObscure = false
-            
-            if (window.location.href.toLowerCase().includes(obscure.base_url.toLowerCase())) {
-              doObscure = true
-            }
-
-            let skipPatterns = obscure.skip;
-
-            if (check.array(skipPatterns) === false) {
-              skipPatterns = []
-            }
-
-            for (const pattern of skipPatterns) {
-              if (window.location.href.match(pattern) !== null) {
-                console.log(`[rex-page-manipulation] Skipping obscure rule ${obscure.base_url} because of ${pattern}.`)
-
-                doObscure = false
-              }
-            }
-
-            if (doObscure) {
-              if (this.debug) {
-                console.log(`Initially obscuring ${window.location.href} for rule ${obscure.base_url}...`)
-              }
-
-              const body = document.querySelector('html')
-
-              if (body !== null && obscure.wait_for !== undefined) {
-                this.obscureUntilMatch(body, obscure.wait_for, obscure.delay ?? 1000)
-              } else if (body !== null) {
-                body.style.opacity = '0'
-
-                if (obscure.delay !== undefined) {
-                  window.setTimeout(() => {
-                    body.style.opacity = '1'
-                  }, obscure.delay)
-                } else {
-                  window.setTimeout(() => {
-                    body.style.opacity = '1'
-                  }, 1000)
-                }
-              }
-            } else {
-              const body = document.querySelector('html')
-
-              if (body !== null && body.style.opacity === '0') {
-                body.style.opacity = '1'
-              }
-            }
-          }
-        } else {
-          const body = document.querySelector('html')
-
-          if (body !== null) {
-            body.style.opacity = '1'
-          }
-        }
+        this.applyObscureRule(this.obscureRuleForPage(obscurePage))
 
         if (this.refreshTimeout == 0) {
           this.refreshTimeout = window.setTimeout(() => {
@@ -216,11 +212,7 @@ class PageManipulationModule extends REXClientModule {
     }).catch((err:any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
       console.log(`[rex-page-manipulation] Error unobscuring page: ${err}`)
 
-      const body = document.querySelector('html')
-
-      if (body !== null) {
-        body.style.opacity = '1'
-      }
+      revealPage(document.documentElement, 'error')
     })
   }
 
