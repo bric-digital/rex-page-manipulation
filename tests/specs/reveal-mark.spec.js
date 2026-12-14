@@ -115,6 +115,14 @@ test.describe('REX Page Manipulation: reveal mark', () => {
     expect(mark.by).toBe('no_rule')
   })
 
+  test('a page that was never hidden keeps its own opacity', async ({ page }) => {
+    await page.goto(noRulePageURL)
+
+    await waitForRevealMark(page)
+
+    expect(await page.evaluate(() => document.documentElement.style.opacity)).toBe('')
+  })
+
   test('a skipped page is marked no_rule', async ({ page }) => {
     await page.goto(skippedPageURL)
 
@@ -168,7 +176,8 @@ test.describe('REX Page Manipulation: reveal mark', () => {
     }).toEqual({
       'https://archive.org/': 1500,
       'http://localhost:3000/obscure/': 4000,
-      'http://localhost:3000/obscure-delay/': 1000
+      'http://localhost:3000/obscure-delay/': 1000,
+      'http://localhost:3000/obscure-error/': 1000
     })
   })
 })

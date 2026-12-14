@@ -2,6 +2,8 @@ export type RevealReason = 'match' | 'deadline' | 'no_rule' | 'error'
 
 export const REVEALED_CLASS = 'rex-page-revealed'
 
+export const DEFAULT_OBSCURE_DELAY_MS = 1000
+
 export const OBSCURE_DELAYS_KEY = 'rex-page-manipulation-obscure-delays'
 
 export function msSinceResponseStart():number {
@@ -19,7 +21,10 @@ export function revealPage(html:HTMLElement, reason:RevealReason) {
     return
   }
 
-  html.style.opacity = '1'
+  if (html.style.opacity === '0') {
+    html.style.opacity = '1'
+  }
+
   html.classList.add(REVEALED_CLASS)
   html.setAttribute('data-rex-revealed-ms', `${Math.round(msSinceResponseStart())}`)
   html.setAttribute('data-rex-revealed-by', reason)
@@ -33,9 +38,7 @@ export function saveObscureDelays(rules:{base_url:string, delay?:number}[]):Prom
   const delays:{[baseUrl:string]: number} = {}
 
   for (const rule of rules) {
-    if (typeof rule.delay === 'number') {
-      delays[rule.base_url] = rule.delay
-    }
+    delays[rule.base_url] = rule.delay ?? DEFAULT_OBSCURE_DELAY_MS
   }
 
   return chrome.storage.local.set({ [OBSCURE_DELAYS_KEY]: delays })

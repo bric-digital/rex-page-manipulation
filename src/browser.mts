@@ -24,7 +24,7 @@ import {
   REXPageElementAddClassRuleConditionContent
 } from './types.mjs'
 
-import { claimHide, isRevealed, msSinceResponseStart, revealPage, saveObscureDelays } from './reveal.mjs'
+import { claimHide, DEFAULT_OBSCURE_DELAY_MS, isRevealed, msSinceResponseStart, revealPage, saveObscureDelays } from './reveal.mjs'
 
 // TODO add hinting of elements to expect to improve the obscure behavior
 
@@ -132,7 +132,7 @@ class PageManipulationModule extends REXClientModule {
     }
 
     if (rule.wait_for !== undefined) {
-      this.obscureUntilMatch(html, rule.wait_for, rule.delay ?? 1000)
+      this.obscureUntilMatch(html, rule.wait_for, rule.delay ?? DEFAULT_OBSCURE_DELAY_MS)
 
       return
     }
@@ -143,7 +143,7 @@ class PageManipulationModule extends REXClientModule {
 
     window.setTimeout(() => {
       revealPage(html, 'deadline')
-    }, rule.delay ?? 1000)
+    }, rule.delay ?? DEFAULT_OBSCURE_DELAY_MS)
   }
 
   setup() {
@@ -164,9 +164,11 @@ class PageManipulationModule extends REXClientModule {
 
         const obscurePage = (this.configuration['obscure_page'] as REXPageManipulationObscurePage[]|undefined) ?? []
 
-        saveObscureDelays(obscurePage)
-
         this.applyObscureRule(this.obscureRuleForPage(obscurePage))
+
+        Promise.resolve()
+          .then(() => saveObscureDelays(obscurePage))
+          .catch((error) => console.log(`[rex-page-manipulation] Could not save obscure delays: ${error}`))
 
         if (this.refreshTimeout == 0) {
           this.refreshTimeout = window.setTimeout(() => {
