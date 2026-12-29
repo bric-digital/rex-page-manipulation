@@ -24,6 +24,10 @@ export const test = base.extend<{
       ],
     });
 
+    context.on('console', msg => {
+      console.log(msg);
+    })
+
     use(context)
       .then(() => {
         setTimeout(() => {
@@ -46,10 +50,6 @@ export const test = base.extend<{
     if (!serviceWorker) {
       serviceWorker = await context.waitForEvent('serviceworker');
     }
-
-    serviceWorker.on('console', msg => {
-      console.log(msg);
-    })
 
     use(serviceWorker)
       .then(() => {
