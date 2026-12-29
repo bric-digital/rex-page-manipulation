@@ -32,11 +32,12 @@
         "test:headed": "playwright test --headed",
         "test:ui": "playwright test --ui",
         "test:unit": "playwright test specs/",
-        "server": "node tests/scripts/run-server.js"
+        "server": "node tests/scripts/run-server.js",
+        "release:tag": "node scripts/tag-release.mjs"
     },
     "dependencies": {
-        "@bric/rex-core": "github:bric-digital/rex-core#messaging-refactor",
-        "@bric/rex-types": "github:bric-digital/rex-types#messaging-refactor",
+        "@bric/rex-core": "github:bric-digital/rex-core#v1.0.0",
+        "@bric/rex-types": "github:bric-digital/rex-types#v1.0.0",
         "check-types": "^11.2.3",
         "psl": "^1.15.0"
     },
